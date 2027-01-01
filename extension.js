@@ -279,7 +279,7 @@ function definitionProvider() {
       const word = document.getText(wordRange);
       if (lookup(word)) return null; // it's a keyword, not a tag
       const def = new RegExp(
-        `(?:DESC\\s*\\d+\\s*,|TAG|LABEL|PROC)\\s*${word.replace(/\?/g, "\\?")}(?![A-Za-z0-9!@#%&?])`,
+        `(?:DESC\\s*\\d+\\s*,|TAG|LABEL|PROC)\\s*${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9!@#%&?])`,
         "i",
       );
       for (let i = 0; i < document.lineCount; i++) {
