@@ -2,7 +2,7 @@
   "name": "visionbasic",
   "displayName": "Vision BASIC",
   "description": "Syntax highlighting, hover documentation, completion, outline and snippets for Vision BASIC — the compiled BASIC for the Commodore 64",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "DNSGeek",
   "license": "GPL-2.0-or-later",
   "engines": {
@@ -103,6 +103,7 @@
   ],
   "files": [
     "extension.js",
+    "lib/",
     "data/",
     "syntaxes/",
     "snippets/",

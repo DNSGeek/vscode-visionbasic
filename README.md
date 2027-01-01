@@ -36,6 +36,11 @@ and the `GOTO`/`GOSUB` targets that reference it.
 `REM` swallows the rest of the line, so a keyword mentioned inside a comment is
 not highlighted as code.
 
+Crunched source is understood throughout: `MOB0`, `GOSUB9200`, `FORD=0TO7` and
+`[BNE9270` highlight, hover and renumber the same as their spaced forms. `;`
+starts a comment at the start of a statement or inside `[...]`; elsewhere it is
+the `PRINT` separator.
+
 ### Hover documentation
 
 Hover any keyword for its syntax, description, a parameter table with valid
@@ -80,8 +85,9 @@ Turn them off with `"visionbasic.diagnostics.enabled": false`.
 Renumbering knows which arguments are actually line numbers: all of them after
 `GOTO`, `GOSUB`, `THEN` and `ELSE` (including `ON A GOTO 10,20,30`), the first
 after `DESC`, `TRAP` and `DO`, the **second** after `INTERRUPT` (the first is a
-raster line), and the target of `POINT`. Text inside `REM` and `;` comments is
-left alone.
+raster line), every `=` target of `POINT`, and assembler branch and jump targets
+such as `JMP1000`. Only numbers that match a line in the file are changed. Text
+inside strings and comments is left alone.
 
 ### Snippets
 
@@ -102,15 +108,15 @@ The status bar shows whether you are in BASIC mode (`REM` comments) or ML mode
 ```bash
 npm install
 npx vsce package
-code --install-extension visionbasic-0.2.0.vsix
+code --install-extension visionbasic-0.3.0.vsix
 ```
 
 ### From source
 
 Copy this folder to your extensions directory and restart VS Code:
 
-- **macOS/Linux**: `~/.vscode/extensions/visionbasic-0.2.0/`
-- **Windows**: `%USERPROFILE%\.vscode\extensions\visionbasic-0.2.0\`
+- **macOS/Linux**: `~/.vscode/extensions/visionbasic-0.3.0/`
+- **Windows**: `%USERPROFILE%\.vscode\extensions\visionbasic-0.3.0\`
 
 ## The `.bas` extension conflict
 

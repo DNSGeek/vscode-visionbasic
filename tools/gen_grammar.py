@@ -55,15 +55,30 @@ SCOPES = {
 db = vbdb.load()
 
 
-def alternation(names):
-    return "|".join(
-        re.escape(vbdb.display(n)) for n in vbdb.sort_for_alternation(names)
+# Vision BASIC is usually written crunched (`MOB0`, `GOSUB9200`, `FORD=0TO7`),
+# so keywords match without word boundaries. Names cannot start with a keyword,
+# and the variable rule consumes whole names, so mid-name text is left alone.
+ALL_NAMES = [vbdb.display(k["keyword"]).upper() for k in db["keywords"]]
+
+
+def guarded(name):
+    """`name`, refusing to match the start of any longer keyword. Rules are
+    tried in order, so without this FRE would win over FREQ."""
+    shown = vbdb.display(name)
+    longer = sorted(
+        {
+            n[len(shown) :]
+            for n in ALL_NAMES
+            if n != shown.upper() and n.startswith(shown.upper())
+        }
     )
+    if not longer:
+        return re.escape(shown)
+    return f"{re.escape(shown)}(?!{'|'.join(map(re.escape, longer))})"
 
 
 def kw_match(names):
-    """Whole-keyword match. Longest alternative first so BMPCLR beats BMP."""
-    return f"(?i)\\b(?:{alternation(names)})(?![A-Za-z0-9$#])"
+    return f"(?i)(?:{'|'.join(guarded(n) for n in vbdb.sort_for_alternation(names))})"
 
 
 repo = {}
@@ -72,11 +87,11 @@ patterns = []
 # ── Structure ────────────────────────────────────────────────────────────────
 repo["line_number"] = {
     "name": "constant.numeric.line-number.visionbasic",
-    "match": "^\\s*\\d+(?=\\s|$)",
+    "match": "^\\s*\\d+",
 }
 repo["rem_comment"] = {
     "name": "comment.line.rem.visionbasic",
-    "begin": "(?i)\\bREM\\b",
+    "begin": "(?i)REM",
     "end": "$",
     "beginCaptures": {"0": {"name": "keyword.control.rem.visionbasic"}},
     "patterns": [{"include": "#todo"}],
@@ -97,17 +112,36 @@ repo["asm_block"] = {
         {"include": "#asm_comment"},
         {"include": "#asm_mnemonic"},
         {"include": "#asm_immediate"},
-        {"include": "#hex_number"},
-        {"include": "#binary_number"},
-        {"include": "#number"},
         {"include": "#asm_register"},
-        {"include": "#string"},
+        # BASIC may follow in the same line: `[INC KIB:RETURN`.
+        {"include": "$self"},
     ],
+}
+# `;` is a comment at the start of a statement; elsewhere it separates PRINT
+# items.
+repo["line_comment"] = {
+    "match": "^(\\s*\\d*)\\s*(;.*)$",
+    "captures": {
+        "1": {"name": "constant.numeric.line-number.visionbasic"},
+        "2": {"name": "comment.line.semicolon.visionbasic"},
+    },
+}
+repo["statement_comment"] = {
+    "match": "(?<=:)\\s*(;.*)$",
+    "captures": {"1": {"name": "comment.line.semicolon.visionbasic"}},
+}
+# Character and sprite rows: `CODE--XXXX--`.
+repo["code_data"] = {
+    "match": "(?i)(CODE)\\s*([-.X]{8,})",
+    "captures": {
+        "1": {"name": SCOPES["memory"]},
+        "2": {"name": "constant.other.bitpattern.visionbasic"},
+    },
 }
 repo["asm_comment"] = {"name": "comment.line.semicolon.visionbasic", "match": ";.*$"}
 repo["asm_mnemonic"] = {
-    "name": "keyword.operator.mnemonic.visionbasic",
-    "match": f"(?i)\\b(?:{'|'.join(sorted(db['mnemonics']))})\\b",
+    "match": f"(?i)(?:\\G|(?<=:))\\s*({'|'.join(sorted(db['mnemonics']))})",
+    "captures": {"1": {"name": "keyword.operator.mnemonic.visionbasic"}},
 }
 repo["asm_immediate"] = {
     "name": "keyword.operator.immediate.visionbasic",
@@ -141,13 +175,13 @@ repo["binary_number"] = {
 }
 repo["number"] = {
     "name": "constant.numeric.decimal.visionbasic",
-    "match": "\\b\\d+(?:\\.\\d+)?\\b",
+    "match": "\\d+(?:\\.\\d+)?",
 }
 repo["pi_constant"] = {"name": "constant.language.pi.visionbasic", "match": "\u03c0"}
 
 # ── Definitions & references (before generic keywords) ───────────────────────
 repo["label_definition"] = {
-    "match": "(?i)\\b(DESC)\\s+(\\d+)\\s*,\\s*([A-Za-z][A-Za-z0-9!@#%&?]*)",
+    "match": "(?i)(DESC)\\s*(\\d+)\\s*,\\s*([A-Za-z][A-Za-z0-9!@#%&?]*)",
     "captures": {
         "1": {"name": "keyword.control.editor.visionbasic"},
         "2": {"name": "constant.numeric.line-number.visionbasic"},
@@ -155,21 +189,21 @@ repo["label_definition"] = {
     },
 }
 repo["tag_definition"] = {
-    "match": "(?i)\\b(TAG|LABEL|PROC)\\s+([A-Za-z][A-Za-z0-9!@#%&?]*)",
+    "match": "(?i)(TAG|LABEL|PROC)\\s*([A-Za-z][A-Za-z0-9!@#%&?]*)",
     "captures": {
         "1": {"name": "storage.type.visionbasic"},
         "2": {"name": "entity.name.function.visionbasic"},
     },
 }
 repo["proc_call"] = {
-    "match": '(?i)(?<![A-Za-z0-9$#.])([A-Za-z][A-Za-z0-9!@#%&?]*)(\\.)(?=[A-Za-z0-9"$])',
+    "match": '(?i)(?<![A-Za-z0-9$#.])([A-Za-z][A-Za-z0-9!@#%&?]*)(\\.)(?=\\s*[A-Za-z0-9"$])',
     "captures": {
         "1": {"name": "entity.name.function.call.visionbasic"},
         "2": {"name": "punctuation.separator.parameter.visionbasic"},
     },
 }
 repo["line_reference"] = {
-    "match": "(?i)\\b(GOTO|GOSUB|THEN|ELSE)\\s+(\\d+)",
+    "match": "(?i)(GOTO|GOSUB|THEN|ELSE)\\s*(\\d+)",
     "captures": {
         "1": {"name": "keyword.control.flow.visionbasic"},
         "2": {"name": "constant.numeric.line-number.reference.visionbasic"},
@@ -208,14 +242,14 @@ for gid, _label, members in vbdb.groups(db):
     group_rules.append(rule)
 
 # ── Variables & operators ────────────────────────────────────────────────────
+# Whole names, however long, so their tails are never re-read as keywords. THEN
+# is the exception: `IFD<SCRTHEN100` is SCR followed by THEN.
+NAME = "[A-Za-z](?:(?!THEN)[A-Za-z0-9!@#%&?])*"
 repo["string_variable"] = {
     "name": "variable.other.string.visionbasic",
-    "match": "(?i)\\b[A-Za-z][A-Za-z0-9!@#%&?]{0,7}\\$",
+    "match": f"(?i){NAME}\\$",
 }
-repo["variable"] = {
-    "name": "variable.other.visionbasic",
-    "match": "(?i)\\b[A-Za-z][A-Za-z0-9!@#%&?]{0,7}\\b",
-}
+repo["variable"] = {"name": "variable.other.visionbasic", "match": f"(?i){NAME}"}
 repo["operators"] = {
     "name": "keyword.operator.visionbasic",
     "match": "<>|<=|>=|[+\\-*/<>=^]",
@@ -227,9 +261,10 @@ repo["statement_separator"] = {
 
 patterns = (
     [
+        {"include": "#line_comment"},
+        {"include": "#statement_comment"},
         {"include": "#line_number"},
         {"include": "#rem_comment"},
-        {"include": "#asm_comment"},
         {"include": "#asm_block"},
         {"include": "#string"},
         {"include": "#hex_number"},
@@ -238,6 +273,7 @@ patterns = (
         {"include": "#label_definition"},
         {"include": "#tag_definition"},
         {"include": "#line_reference"},
+        {"include": "#code_data"},
         {"include": "#unimplemented"},
     ]
     + [{"include": f"#{r}"} for r in group_rules]

@@ -9,13 +9,16 @@
   "fileTypes": ["bas", "vb64", "vbas"],
   "patterns": [
     {
+      "include": "#line_comment"
+    },
+    {
+      "include": "#statement_comment"
+    },
+    {
       "include": "#line_number"
     },
     {
       "include": "#rem_comment"
-    },
-    {
-      "include": "#asm_comment"
     },
     {
       "include": "#asm_block"
@@ -40,6 +43,9 @@
     },
     {
       "include": "#line_reference"
+    },
+    {
+      "include": "#code_data"
     },
     {
       "include": "#unimplemented"
@@ -114,11 +120,11 @@
   "repository": {
     "line_number": {
       "name": "constant.numeric.line-number.visionbasic",
-      "match": "^\\s*\\d+(?=\\s|$)"
+      "match": "^\\s*\\d+"
     },
     "rem_comment": {
       "name": "comment.line.rem.visionbasic",
-      "begin": "(?i)\\bREM\\b",
+      "begin": "(?i)REM",
       "end": "$",
       "beginCaptures": {
         "0": {
@@ -160,29 +166,54 @@
           "include": "#asm_immediate"
         },
         {
-          "include": "#hex_number"
-        },
-        {
-          "include": "#binary_number"
-        },
-        {
-          "include": "#number"
-        },
-        {
           "include": "#asm_register"
         },
         {
-          "include": "#string"
+          "include": "$self"
         }
       ]
+    },
+    "line_comment": {
+      "match": "^(\\s*\\d*)\\s*(;.*)$",
+      "captures": {
+        "1": {
+          "name": "constant.numeric.line-number.visionbasic"
+        },
+        "2": {
+          "name": "comment.line.semicolon.visionbasic"
+        }
+      }
+    },
+    "statement_comment": {
+      "match": "(?<=:)\\s*(;.*)$",
+      "captures": {
+        "1": {
+          "name": "comment.line.semicolon.visionbasic"
+        }
+      }
+    },
+    "code_data": {
+      "match": "(?i)(CODE)\\s*([-.X]{8,})",
+      "captures": {
+        "1": {
+          "name": "support.function.memory.visionbasic"
+        },
+        "2": {
+          "name": "constant.other.bitpattern.visionbasic"
+        }
+      }
     },
     "asm_comment": {
       "name": "comment.line.semicolon.visionbasic",
       "match": ";.*$"
     },
     "asm_mnemonic": {
-      "name": "keyword.operator.mnemonic.visionbasic",
-      "match": "(?i)\\b(?:ADC|AND|ASL|BCC|BCS|BEQ|BIT|BMI|BNE|BPL|BRK|BVC|BVS|CLC|CLD|CLI|CLV|CMP|CPX|CPY|DEC|DEX|DEY|EOR|INC|INX|INY|JMP|JSR|LDA|LDX|LDY|LSR|NOP|ORA|PHA|PHP|PLA|PLP|ROL|ROR|RTI|RTS|SBC|SEC|SED|SEI|STA|STX|STY|TAX|TAY|TSX|TXA|TXS|TYA)\\b"
+      "match": "(?i)(?:\\G|(?<=:))\\s*(ADC|AND|ASL|BCC|BCS|BEQ|BIT|BMI|BNE|BPL|BRK|BVC|BVS|CLC|CLD|CLI|CLV|CMP|CPX|CPY|DEC|DEX|DEY|EOR|INC|INX|INY|JMP|JSR|LDA|LDX|LDY|LSR|NOP|ORA|PHA|PHP|PLA|PLP|ROL|ROR|RTI|RTS|SBC|SEC|SED|SEI|STA|STX|STY|TAX|TAY|TSX|TXA|TXS|TYA)",
+      "captures": {
+        "1": {
+          "name": "keyword.operator.mnemonic.visionbasic"
+        }
+      }
     },
     "asm_immediate": {
       "name": "keyword.operator.immediate.visionbasic",
@@ -226,14 +257,14 @@
     },
     "number": {
       "name": "constant.numeric.decimal.visionbasic",
-      "match": "\\b\\d+(?:\\.\\d+)?\\b"
+      "match": "\\d+(?:\\.\\d+)?"
     },
     "pi_constant": {
       "name": "constant.language.pi.visionbasic",
       "match": "\u03c0"
     },
     "label_definition": {
-      "match": "(?i)\\b(DESC)\\s+(\\d+)\\s*,\\s*([A-Za-z][A-Za-z0-9!@#%&?]*)",
+      "match": "(?i)(DESC)\\s*(\\d+)\\s*,\\s*([A-Za-z][A-Za-z0-9!@#%&?]*)",
       "captures": {
         "1": {
           "name": "keyword.control.editor.visionbasic"
@@ -247,7 +278,7 @@
       }
     },
     "tag_definition": {
-      "match": "(?i)\\b(TAG|LABEL|PROC)\\s+([A-Za-z][A-Za-z0-9!@#%&?]*)",
+      "match": "(?i)(TAG|LABEL|PROC)\\s*([A-Za-z][A-Za-z0-9!@#%&?]*)",
       "captures": {
         "1": {
           "name": "storage.type.visionbasic"
@@ -258,7 +289,7 @@
       }
     },
     "proc_call": {
-      "match": "(?i)(?<![A-Za-z0-9$#.])([A-Za-z][A-Za-z0-9!@#%&?]*)(\\.)(?=[A-Za-z0-9\"$])",
+      "match": "(?i)(?<![A-Za-z0-9$#.])([A-Za-z][A-Za-z0-9!@#%&?]*)(\\.)(?=\\s*[A-Za-z0-9\"$])",
       "captures": {
         "1": {
           "name": "entity.name.function.call.visionbasic"
@@ -269,7 +300,7 @@
       }
     },
     "line_reference": {
-      "match": "(?i)\\b(GOTO|GOSUB|THEN|ELSE)\\s+(\\d+)",
+      "match": "(?i)(GOTO|GOSUB|THEN|ELSE)\\s*(\\d+)",
       "captures": {
         "1": {
           "name": "keyword.control.flow.visionbasic"
@@ -285,75 +316,75 @@
     },
     "unimplemented": {
       "name": "invalid.deprecated.unimplemented.visionbasic",
-      "match": "(?i)\\b(?:ATN|COS|EXP|FRE|LOG|POS|SIN|SQR|TAN|USR)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:ATN|COS|EXP|FRE(?!Q)|LOG|POS|SIN|SQR|TAN|USR)"
     },
     "assembler_keywords": {
       "name": "keyword.control.assembler.visionbasic",
-      "match": "(?i)\\b(?:ASSEM|BASIC|LABEL|START|SYS)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:ASSEM|BASIC|LABEL|START(?!INT)|SYS)"
     },
     "editor_keywords": {
       "name": "keyword.control.editor.visionbasic",
-      "match": "(?i)\\b(?:DELETE|LISTER|MODULE|RESUME|ERROR|LLIST|PLIST|RENUM|VLIST|AUTO|COMP|CONT|DESC|EXEC|FIND|HALT|LIST|LITE|PREV|QUIT|NEW|OLD|RUN)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:DELETE|LISTER|MODULE(?!\\ END)|RESUME|ERROR|LLIST|PLIST|RENUM|VLIST|AUTO|COMP(?!ARE)|CONT|DESC|EXEC|FIND|HALT(?!INT)|LIST(?!ER)|LITE|PREV|QUIT|NEW|OLD|RUN)"
     },
     "conditional_keywords": {
       "name": "keyword.control.conditional.visionbasic",
-      "match": "(?i)\\b(?:ELSE|THEN|IF)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:ELSE|THEN|IF)"
     },
     "loop_keywords": {
       "name": "keyword.control.loop.visionbasic",
-      "match": "(?i)\\b(?:NEXT|STEP|FOR|DO|TO)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:NEXT|STEP|FOR|DO(?!UBLE)|TO)"
     },
     "flow_keywords": {
       "name": "keyword.control.flow.visionbasic",
-      "match": "(?i)\\b(?:RETURN|GOSUB|POINT|TREND|GOTO|PASS|PROC|SEND|STOP|TRAP|END|ON)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:RETURN|GOSUB|POINT(?!\\ TAG)|TREND|GOTO|PASS|PROC|SEND|STOP|TRAP|END|ON)"
     },
     "variable_keywords": {
       "name": "storage.type.visionbasic",
-      "match": "(?i)\\b(?:VARIABLES|DECIMAL|INTEGER|GLOBAL|LOCAL|DUBL|CLR|DEF|DIM|LET|SUB|TAG)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:VARIABLES|DECIMAL|INTEGER|GLOBAL|LOCAL|DUBL|CLR|DEF|DIM|LET|SUB(?!TRACT)|TAG)"
     },
     "operator_keywords": {
       "name": "keyword.operator.word.visionbasic",
-      "match": "(?i)\\b(?:AND|EOR|NOT|OR)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:AND|EOR|NOT|OR)"
     },
     "math_keywords": {
       "name": "support.function.math.visionbasic",
-      "match": "(?i)\\b(?:SUBTRACT|COMPARE|DOUBLE|RANDOM|SPLIT|WHOLE|FRAC|HALF|JOIN|ABS|ADD|DEC|INC|INT|RND|SGN|FN|\u03c0)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:SUBTRACT|COMPARE|DOUBLE|RANDOM|SPLIT|WHOLE|FRAC|HALF|JOIN|ABS|ADD|DEC(?!IMAL)|INC|INT(?!EGER|END|ERRUPT)|RND|SGN|FN|\u03c0)"
     },
     "string_keywords": {
       "name": "support.function.string.visionbasic",
-      "match": "(?i)\\b(?:RIGHT\\$|LEFT\\$|CHR\\$|DUP\\$|MID\\$|STR\\$|ASC|LEN|VAL)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:RIGHT\\$|LEFT\\$|CHR\\$|DUP\\$|MID\\$|STR\\$|ASC|LEN|VAL)"
     },
     "graphics_keywords": {
       "name": "support.function.graphics.visionbasic",
-      "match": "(?i)\\b(?:COLLISION|ALLMOBS|BITMAP|BMPCLR|BMPCOL|BMPLOC|DETECT|LIMITS|MOBCLR|MOBCOL|MOBEXP|MOBPAT|MOBSET|HLINE|MOBXY|SHAPE|VLINE|LINE|PLOT|MOB)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:COLLISION|ALLMOBS|BITMAP|BMPCLR|BMPCOL|BMPLOC|DETECT|LIMITS|MOBCLR|MOBCOL|MOBEXP|MOBPAT|MOBSET|HLINE|MOBXY|SHAPE|VLINE|LINE|PLOT|MOB(?!CLR|COL|EXP|PAT|SET|XY))"
     },
     "sound_keywords": {
       "name": "support.function.sound.visionbasic",
-      "match": "(?i)\\b(?:CUTOFF|FILTER|SIDCLR|PULSE|VOICE|ADSR|FREQ|WAVE|VOL)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:CUTOFF|FILTER|SIDCLR|PULSE|VOICE|ADSR|FREQ|WAVE|VOL)"
     },
     "screen_keywords": {
       "name": "support.function.screen.visionbasic",
-      "match": "(?i)\\b(?:LOWERCASE|UPPERCASE|EXTENDED|CHARPAT|CHARSET|COPYSET|COLORS|NORMAL|VIDLOC|BLANK|CATCH|MULTI|PRINT|PANX|PANY|SPC|TAB|CLS|LOC)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:LOWERCASE|UPPERCASE|EXTENDED|CHARPAT|CHARSET|COPYSET|COLORS|NORMAL|VIDLOC|BLANK|CATCH|MULTI|PRINT(?!\\#)|PANX|PANY|SPC|TAB|CLS|LOC(?!AL))"
     },
     "memory_keywords": {
       "name": "support.function.memory.visionbasic",
-      "match": "(?i)\\b(?:LONGPEEK|LONGPOKE|REUPEEK|REUPOKE|STRINGS|DETEXT|SWITCH|BYTES|FETCH|STASH|BANK|CODE|COPY|FILL|PEEK|POKE|SWAP)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:LONGPEEK|LONGPOKE|REUPEEK|REUPOKE|STRINGS|DETEXT|SWITCH|BYTES|FETCH|STASH|BANK|CODE|COPY(?!SET)|FILL|PEEK|POKE|SWAP)"
     },
     "io_keywords": {
       "name": "support.function.io.visionbasic",
-      "match": "(?i)\\b(?:KEYPRESS|BUTTON|DEVICE|INPUT\\#|PADBUT|PADDLE|PRINT\\#|STATUS|VERIFY|CLOSE|GSAVE|INPUT|DISK|FILE|GET\\#|LOAD|OPEN|POLL|SAVE|CMD|DIR|GET|JOY)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:KEYPRESS|BUTTON|DEVICE|INPUT\\#|PADBUT|PADDLE|PRINT\\#|STATUS|VERIFY|CLOSE|GSAVE|INPUT(?!\\#)|DISK|FILE|GET\\#|LOAD|OPEN|POLL|SAVE|CMD|DIR|GET(?!\\#)|JOY)"
     },
     "system_keywords": {
       "name": "support.function.system.visionbasic",
-      "match": "(?i)\\b(?:INTERRUPT|STARTINT|HALTINT|RESTORE|VERSION|INTEND|RASTER|CLOCK|DEBUG|PAUSE|DATA|FAST|READ|SLOW|WAIT|REM)(?![A-Za-z0-9$#])"
+      "match": "(?i)(?:INTERRUPT|STARTINT|HALTINT|RESTORE|VERSION|INTEND|RASTER|CLOCK|DEBUG|PAUSE|DATA|FAST|READ|SLOW|WAIT|REM)"
     },
     "string_variable": {
       "name": "variable.other.string.visionbasic",
-      "match": "(?i)\\b[A-Za-z][A-Za-z0-9!@#%&?]{0,7}\\$"
+      "match": "(?i)[A-Za-z](?:(?!THEN)[A-Za-z0-9!@#%&?])*\\$"
     },
     "variable": {
       "name": "variable.other.visionbasic",
-      "match": "(?i)\\b[A-Za-z][A-Za-z0-9!@#%&?]{0,7}\\b"
+      "match": "(?i)[A-Za-z](?:(?!THEN)[A-Za-z0-9!@#%&?])*"
     },
     "operators": {
       "name": "keyword.operator.visionbasic",
