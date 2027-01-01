@@ -3,6 +3,12 @@
 const fs = require("fs");
 const path = require("path");
 const vscode = require("vscode");
+const {
+  maskLine,
+  findLineReferences,
+  renumberLine,
+  keywordPrefix,
+} = require("./lib/code");
 
 const LANG = "visionbasic";
 
@@ -23,6 +29,8 @@ function loadDatabase(context) {
     // "SPC(" and "TAB(" are written without the paren when looked up as a word.
     const bare = kw.keyword.replace(/\($/, "");
     if (!BY_NAME.has(bare.toUpperCase())) BY_NAME.set(bare.toUpperCase(), kw);
+    // "POINTTAG" and "MODULEEND" are valid without the space.
+    if (bare.includes(" ")) BY_NAME.set(bare.replace(/ /g, ""), kw);
   }
   for (const m of DB.mnemonics) MNEMONICS.add(m.toUpperCase());
 }
@@ -98,27 +106,19 @@ function inAssembly(line, character) {
   return open > close;
 }
 
-/** Strips the leading line number, if any. */
-function statementText(line) {
-  return line.replace(/^\s*\d+\s?/, "");
-}
-
 // ─── Providers ───────────────────────────────────────────────────────────────
 
 function hoverProvider() {
   return vscode.languages.registerHoverProvider(LANG, {
     provideHover(document, position) {
-      const range = document.getWordRangeAtPosition(
+      let range = document.getWordRangeAtPosition(
         position,
         /[A-Za-z][A-Za-z0-9!@#%&?]*\$?#?/,
       );
       if (!range) return null;
-      const word = document.getText(range).toUpperCase();
+      let word = document.getText(range).toUpperCase();
       const line = document.lineAt(position.line).text;
-
-      if (inAssembly(line, range.start.character) && MNEMONICS.has(word)) {
-        return new vscode.Hover(renderMnemonic(word), range);
-      }
+      const asm = inAssembly(line, range.start.character);
 
       // "MODULE END" / "POINT TAG" — try the two-word form first.
       const rest = line.slice(range.end.character);
@@ -128,11 +128,27 @@ function hoverProvider() {
         if (pair) return new vscode.Hover(renderKeyword(pair), range);
       }
 
+      // Crunched source: `GOSUB9200`, `BNE9270`, `MOB0`.
+      if (!lookup(word) && !MNEMONICS.has(word)) {
+        const head = keywordPrefix(
+          word,
+          asm ? new Set([...BY_NAME.keys(), ...MNEMONICS]) : BY_NAME,
+        );
+        if (!head) return null;
+        range = new vscode.Range(
+          range.start,
+          range.start.translate(0, head.length),
+        );
+        if (!range.contains(position)) return null;
+        word = head;
+      }
+
+      if (asm && MNEMONICS.has(word)) {
+        return new vscode.Hover(renderMnemonic(word), range);
+      }
       const kw = lookup(word);
       if (kw) return new vscode.Hover(renderKeyword(kw), range);
-      if (MNEMONICS.has(word))
-        return new vscode.Hover(renderMnemonic(word), range);
-      return null;
+      return new vscode.Hover(renderMnemonic(word), range);
     },
   });
 }
@@ -186,18 +202,18 @@ function completionProvider() {
 const SYMBOL_PATTERNS = [
   // DESC 1000, DRAWSCREEN
   {
-    re: /\bDESC\s+(\d+)\s*,\s*([A-Za-z][A-Za-z0-9!@#%&?]*)/i,
+    re: /DESC\s*(\d+)\s*,\s*([A-Za-z][A-Za-z0-9!@#%&?]*)/i,
     name: (m) => m[2],
     detail: (m) => `line ${m[1]}`,
     kind: () => vscode.SymbolKind.Function,
   },
   {
-    re: /\bPROC\s+([A-Za-z][A-Za-z0-9!@#%&?]*)/i,
+    re: /PROC\s*([A-Za-z][A-Za-z0-9!@#%&?]*)/i,
     name: (m) => m[1],
     kind: () => vscode.SymbolKind.Function,
   },
   {
-    re: /\b(?:TAG|LABEL)\s+([A-Za-z][A-Za-z0-9!@#%&?]*)/i,
+    re: /(?:TAG|LABEL)\s*([A-Za-z][A-Za-z0-9!@#%&?]*)/i,
     name: (m) => m[1],
     kind: () => vscode.SymbolKind.Constant,
   },
@@ -215,7 +231,10 @@ function documentSymbolProvider() {
       for (let i = 0; i < document.lineCount; i++) {
         const text = document.lineAt(i).text;
         for (const p of SYMBOL_PATTERNS) {
-          const m = p.re.exec(text);
+          // MODULE's name is itself a string; everything else must be code.
+          const m = p.re.exec(
+            p.kind() === vscode.SymbolKind.Module ? text : maskLine(text),
+          );
           if (!m) continue;
           const range = document.lineAt(i).range;
           const sym = new vscode.DocumentSymbol(
@@ -237,15 +256,15 @@ function documentSymbolProvider() {
 function definitionProvider() {
   return vscode.languages.registerDefinitionProvider(LANG, {
     provideDefinition(document, position) {
+      // GOTO1000 / THEN 1000 / BNE1000 → the line with that number.
       const line = document.lineAt(position.line).text;
-
-      // GOTO 1000 / GOSUB 1000 / THEN 1000 → the line with that number.
-      const numRange = document.getWordRangeAtPosition(position, /\d+/);
-      if (numRange && numRange.start.character > 0) {
-        const target = document.getText(numRange);
+      const ref = findLineReferences(line).find(
+        (r) => r.start <= position.character && position.character <= r.end,
+      );
+      if (ref) {
         for (let i = 0; i < document.lineCount; i++) {
           const m = /^\s*(\d+)/.exec(document.lineAt(i).text);
-          if (m && m[1] === target) {
+          if (m && m[1] === ref.value) {
             return new vscode.Location(document.uri, new vscode.Position(i, 0));
           }
         }
@@ -259,10 +278,8 @@ function definitionProvider() {
       if (!wordRange) return null;
       const word = document.getText(wordRange);
       if (lookup(word)) return null; // it's a keyword, not a tag
-      void line;
-
       const def = new RegExp(
-        `\\b(?:DESC\\s+\\d+\\s*,|TAG|LABEL|PROC)\\s+${word}\\b`,
+        `(?:DESC\\s*\\d+\\s*,|TAG|LABEL|PROC)\\s*${word.replace(/\?/g, "\\?")}(?![A-Za-z0-9!@#%&?])`,
         "i",
       );
       for (let i = 0; i < document.lineCount; i++) {
@@ -289,7 +306,7 @@ function makeDiagnostics(context) {
     .filter((k) => k.unimplemented)
     .map((k) => k.keyword);
   const unimplementedRe = new RegExp(
-    `\\b(${unimplemented.join("|")})\\b`,
+    `(?<![A-Za-z])(${unimplemented.join("|")})(?![A-Za-z.])`,
     "gi",
   );
 
@@ -305,7 +322,7 @@ function makeDiagnostics(context) {
     // them rather than nagging about every DESC label.
     const declared = new Set();
     const declRe =
-      /\b(?:DESC\s+\d+\s*,|TAG|LABEL|PROC|POINT\s+TAG)\s+([A-Za-z][A-Za-z0-9!@#%&?]*)/gi;
+      /(?:DESC\s*\d+\s*,|TAG|LABEL|PROC)\s*([A-Za-z][A-Za-z0-9!@#%&?]*)/gi;
     for (let i = 0; i < document.lineCount; i++) {
       const text = document.lineAt(i).text;
       declRe.lastIndex = 0;
@@ -316,15 +333,14 @@ function makeDiagnostics(context) {
     const diags = [];
     for (let i = 0; i < document.lineCount; i++) {
       const raw = document.lineAt(i).text;
-      // Ignore comments and string literals — cheap but effective.
-      const code = statementText(raw)
-        .replace(/"[^"]*"?/g, (s) => " ".repeat(s.length))
-        .replace(/(\bREM\b|;).*$/i, (s) => " ".repeat(s.length));
+      // Ignore comments and string literals.
+      const code = maskLine(raw);
 
       unimplementedRe.lastIndex = 0;
       let m;
       while ((m = unimplementedRe.exec(code)) !== null) {
-        const offset = raw.length - code.length + m.index;
+        if (declared.has(m[0].toUpperCase())) continue;
+        const offset = m.index;
         diags.push(
           new vscode.Diagnostic(
             new vscode.Range(i, offset, i, offset + m[0].length),
@@ -339,10 +355,12 @@ function makeDiagnostics(context) {
         /(?<![A-Za-z0-9!@#%&?$.])([A-Za-z][A-Za-z0-9!@#%&?]{8,})\$?/g;
       let v;
       while ((v = nameRe.exec(code)) !== null) {
-        const upper = v[1].toUpperCase();
-        if (lookup(upper) || MNEMONICS.has(upper) || declared.has(upper))
-          continue;
-        const offset = raw.length - code.length + v.index;
+        // `SCRTHEN100` is the variable SCR followed by THEN.
+        const upper = v[1].toUpperCase().split("THEN")[0];
+        if (upper.length <= 8) continue;
+        // `GOSUB11000` is a crunched keyword, not a long variable name.
+        if (declared.has(upper) || keywordPrefix(upper, BY_NAME)) continue;
+        const offset = v.index;
         const d = new vscode.Diagnostic(
           new vscode.Range(i, offset, i, offset + v[1].length),
           `"${v[1]}" is longer than 8 characters; Vision BASIC ignores everything past "${v[1].slice(0, 8)}".`,
@@ -452,60 +470,6 @@ function renumberCommand() {
       }
     });
   });
-}
-
-// Which arguments of a keyword are line numbers:
-//   "all"  every number in the comma-separated list  (ON A GOTO 10,20,30)
-//   1      only the first                            (TRAP 9000, ERRADDR)
-//   2      only the second                           (INTERRUPT 100, 1000)
-// POINT is handled separately: its line number follows an "=".
-const LINE_REFERENCES = [
-  {
-    re: /\b(?:GOTO|GOSUB|THEN|ELSE)\b(\s*\d+\s*(?:,\s*\d+\s*)*)/gi,
-    which: "all",
-  },
-  { re: /\b(?:DESC|TRAP|DO)\b(\s*\d+\s*(?:,\s*\d+\s*)*)/gi, which: 1 },
-  { re: /\bINTERRUPT\b(\s*\d+\s*(?:,\s*\d+\s*)*)/gi, which: 2 },
-];
-const POINT_REFERENCE =
-  /(\bPOINT\b(?:\s+TAG)?\s+[A-Za-z][A-Za-z0-9!@#%&?]*\s*=\s*)(\d+)/gi;
-
-function mapArgs(args, which, map) {
-  let index = 0;
-  return args
-    .split(",")
-    .map((part) => {
-      if (!/^\s*\d+\s*$/.test(part)) return part;
-      index += 1;
-      if (which !== "all" && which !== index) return part;
-      return part.replace(/\d+/, (n) => map.get(n) || n);
-    })
-    .join(",");
-}
-
-/** Renumber one line and every line-number reference it contains. */
-function renumberLine(text, map) {
-  // Leave anything from a REM or ML comment onwards untouched.
-  const cut = text.search(/\bREM\b|;/i);
-  let code = cut < 0 ? text : text.slice(0, cut);
-  const tail = cut < 0 ? "" : text.slice(cut);
-
-  code = code.replace(/^(\s*)(\d+)/, (_, ws, n) => ws + (map.get(n) || n));
-  for (const { re, which } of LINE_REFERENCES) {
-    re.lastIndex = 0;
-    code = code.replace(
-      re,
-      (whole, args) =>
-        whole.slice(0, whole.length - args.length) + mapArgs(args, which, map),
-    );
-  }
-  POINT_REFERENCE.lastIndex = 0;
-  code = code.replace(
-    POINT_REFERENCE,
-    (_, head, n) => head + (map.get(n) || n),
-  );
-
-  return code + tail;
 }
 
 function insertLineNumbersCommand() {

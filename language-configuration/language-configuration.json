@@ -18,13 +18,19 @@
   ],
   "wordPattern": "[A-Za-z][A-Za-z0-9!@#%&?]*\\$?",
   "indentationRules": {
-    "increaseIndentPattern": "(?i)\\b(FOR|DO|PROC|STARTINT|MODULE(?!\\s+END)|LOCAL)\\b",
-    "decreaseIndentPattern": "(?i)\\b(NEXT|RETURN|INTEND|MODULE\\s+END|GLOBAL)\\b"
+    "increaseIndentPattern": {
+      "pattern": "(FOR(?!.*NEXT)|PROC|STARTINT|MODULE(?!\\s*END)|LOCAL)",
+      "flags": "i"
+    },
+    "decreaseIndentPattern": {
+      "pattern": "^\\s*\\d*\\s*(NEXT|RETURN|INTEND|MODULE\\s*END|GLOBAL)",
+      "flags": "i"
+    }
   },
   "folding": {
     "markers": {
-      "start": "(?i)^\\s*\\d*\\s*(PROC|MODULE(?!\\s+END)|STARTINT)\\b",
-      "end": "(?i)^\\s*\\d*\\s*(RETURN|MODULE\\s+END|INTEND)\\b"
+      "start": "^\\s*\\d*\\s*([Pp][Rr][Oo][Cc]|[Mm][Oo][Dd][Uu][Ll][Ee](?!\\s*[Ee][Nn][Dd])|[Ss][Tt][Aa][Rr][Tt][Ii][Nn][Tt])",
+      "end": "^\\s*\\d*\\s*([Rr][Ee][Tt][Uu][Rr][Nn]|[Mm][Oo][Dd][Uu][Ll][Ee]\\s*[Ee][Nn][Dd]|[Ii][Nn][Tt][Ee][Nn][Dd])"
     }
   },
   "onEnterRules": [
