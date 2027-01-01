@@ -22,8 +22,8 @@ def source_path(argv=None):
     path = os.path.expanduser(path)
     if not os.path.exists(path):
         raise SystemExit(
-            "Vision BASIC plugin definition not found: %s\n"
-            "Pass --plugin PATH or set VISIONBASIC_PLUGIN." % path
+            f"Vision BASIC plugin definition not found: {path}\n"
+            "Pass --plugin PATH or set VISIONBASIC_PLUGIN."
         )
     return path
 
@@ -135,6 +135,25 @@ EXTRA_NOTES = {
 }
 
 
+def _guess_category(name):
+    if name.startswith(("BMP", "MOB")):
+        return "graphics"
+    if "INT" in name:
+        return "system"
+    if name.startswith("MODULE"):
+        return "editor"
+    if name.startswith("POINT"):
+        return "flow"
+    return "memory"
+
+
+def _group_of(kw):
+    for gid, _label, pred in SCOPE_GROUPS:
+        if pred(kw):
+            return gid
+    return "system"
+
+
 def load(path=None):
     with open(path or source_path()) as fh:
         raw = json.load(fh)
@@ -197,25 +216,6 @@ def load(path=None):
         "notes": {"math": MATH_WARNING, "variables": VAR_NOTE},
         "keywords": keywords,
     }
-
-
-def _guess_category(name):
-    if name.startswith(("BMP", "MOB")):
-        return "graphics"
-    if "INT" in name:
-        return "system"
-    if name.startswith("MODULE"):
-        return "editor"
-    if name.startswith("POINT"):
-        return "flow"
-    return "memory"
-
-
-def _group_of(kw):
-    for gid, _label, pred in SCOPE_GROUPS:
-        if pred(kw):
-            return gid
-    return "system"
 
 
 def groups(db):

@@ -29,7 +29,7 @@ def write_json(path, data):
             timeout=120,
         )
     except (OSError, subprocess.SubprocessError):
-        print("note: Prettier unavailable; CI will reformat %s" % path)
+        print(f"note: Prettier unavailable; CI will reformat {path}")
 
 
 OUT = REPO + "/syntaxes/visionbasic.tmLanguage.json"
@@ -63,7 +63,7 @@ def alternation(names):
 
 def kw_match(names):
     """Whole-keyword match. Longest alternative first so BMPCLR beats BMP."""
-    return "(?i)\\b(?:%s)(?![A-Za-z0-9$#])" % alternation(names)
+    return f"(?i)\\b(?:{alternation(names)})(?![A-Za-z0-9$#])"
 
 
 repo = {}
@@ -107,7 +107,7 @@ repo["asm_block"] = {
 repo["asm_comment"] = {"name": "comment.line.semicolon.visionbasic", "match": ";.*$"}
 repo["asm_mnemonic"] = {
     "name": "keyword.operator.mnemonic.visionbasic",
-    "match": "(?i)\\b(?:%s)\\b" % "|".join(sorted(db["mnemonics"])),
+    "match": f"(?i)\\b(?:{'|'.join(sorted(db['mnemonics']))})\\b",
 }
 repo["asm_immediate"] = {
     "name": "keyword.operator.immediate.visionbasic",
@@ -178,13 +178,12 @@ repo["line_reference"] = {
 
 # ── Keyword groups ───────────────────────────────────────────────────────────
 multiword = [k["keyword"] for k in db["keywords"] if " " in k["keyword"]]
+multiword_alternation = "|".join(
+    re.escape(n).replace("\\ ", "\\s+") for n in vbdb.sort_for_alternation(multiword)
+)
 repo["multiword_keywords"] = {
     "name": "keyword.control.visionbasic",
-    "match": "(?i)\\b(?:%s)\\b"
-    % "|".join(
-        re.escape(n).replace("\\ ", "\\s+")
-        for n in vbdb.sort_for_alternation(multiword)
-    ),
+    "match": f"(?i)\\b(?:{multiword_alternation})\\b",
 }
 
 unimplemented = [k["keyword"] for k in db["keywords"] if k.get("unimplemented")]
@@ -204,7 +203,7 @@ for gid, _label, members in vbdb.groups(db):
     ]
     if not names:
         continue
-    rule = "%s_keywords" % gid
+    rule = f"{gid}_keywords"
     repo[rule] = {"name": SCOPES[gid], "match": kw_match(names)}
     group_rules.append(rule)
 
@@ -241,7 +240,7 @@ patterns = (
         {"include": "#line_reference"},
         {"include": "#unimplemented"},
     ]
-    + [{"include": "#%s" % r} for r in group_rules]
+    + [{"include": f"#{r}"} for r in group_rules]
     + [
         {"include": "#proc_call"},
         {"include": "#string_variable"},
@@ -256,7 +255,7 @@ patterns = (
 grammar = {
     "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
     "information_for_contributors": [
-        "Generated from the C64 IDE VisionBASIC %s plugin definition." % db["version"],
+        f"Generated from the C64 IDE VisionBASIC {db['version']} plugin definition.",
         "Do not edit by hand — regenerate instead.",
     ],
     "name": "Vision BASIC",

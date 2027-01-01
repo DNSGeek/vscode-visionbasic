@@ -2,7 +2,6 @@
 
 import json
 import os
-import re
 import subprocess
 import sys
 
@@ -29,7 +28,7 @@ def write_json(path, data):
             timeout=120,
         )
     except (OSError, subprocess.SubprocessError):
-        print("note: Prettier unavailable; CI will reformat %s" % path)
+        print(f"note: Prettier unavailable; CI will reformat {path}")
 
 
 OUT = REPO + "/data/visionbasic.json"
@@ -67,9 +66,9 @@ for k in db["keywords"]:
 
 out = {
     "$comment": (
-        "Generated from the C64 IDE VisionBASIC %s plugin (token table from "
+        f"Generated from the C64 IDE VisionBASIC {db['version']} plugin (token table from "
         "VISION BASIC.VEX $AC31, docs from the Vision BASIC Cheat Sheet). "
-        "Edit the generator, not this file." % db["version"]
+        "Edit the generator, not this file."
     ),
     "language": db["name"],
     "version": db["version"],
