@@ -45,7 +45,7 @@ function renderKeyword(kw) {
       const name = p.optional ? `_${p.name}_` : `**${p.name}**`;
       const range = p.range || p.type || "";
       md.appendMarkdown(
-        `| ${name} | ${range} | ${(p.description || "").replace(/\|/g, "\\|")} |\n`,
+        `| ${name} | ${range} | ${(p.description || "").replace(/[\\|]/g, "\\$&")} |\n`,
       );
     }
   }
